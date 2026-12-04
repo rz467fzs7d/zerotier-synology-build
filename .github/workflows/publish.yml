@@ -1,0 +1,31 @@
+name: Publish verified Synology 1.16.2 to GHCR
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/rz467fzs7d/zerotier-synology-build:1.16.2
+    steps:
+      - name: Download and verify existing successful build
+        run: |
+          gh run view 47291845699 --json conclusion --jq .conclusion | grep -Fxq success
+          gh run download 47291845699 --name zerotier-synology-1.16.2-amd64 --dir artifact
+          cd artifact
+          sha256sum -c SHA256SUMS
+          printf '%s\n' 'f9b9f0b7e1da28f5a873b831bedcccad9a440c27be7ea8ca165f26611aa2d7f7  zerotier-synology-1.16.2-amd64.tar.gz' | sha256sum -c
+          docker load -i zerotier-synology-1.16.2-amd64.tar.gz
+          test "$(docker image inspect homelab/zerotier-synology-src:1.16.2 --format '{{.Id}} {{.Os}}/{{.Architecture}}')" = 'sha256:413909f60490ef4530ab11f1267439a73fdf664d59d65893cb4e3b98b737004a linux/amd64'
+      - name: Publish the verified image without rebuilding
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag homelab/zerotier-synology-src:1.16.2 "$IMAGE"
+          docker push "$IMAGE"
+          docker image inspect "$IMAGE" --format '{{json .RepoDigests}}'
