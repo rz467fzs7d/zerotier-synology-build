@@ -1,0 +1,10 @@
+name: zt-moon
+services:
+  moon:
+    image: ghcr.io/rz467fzs7d/zerotier-synology-build:1.16.2
+    network_mode: host
+    entrypoint: ["/usr/sbin/zerotier-one"]
+    command: ["-p${MOON_PORT:-39993}", "/var/lib/zerotier-one"]
+    volumes:
+      - "${MOON_STATE_DIR:-./moon-state}:/var/lib/zerotier-one"
+    restart: unless-stopped
