@@ -1,0 +1,18 @@
+services:
+  probe:
+    image: ghcr.io/rz467fzs7d/zerotier-synology-build@sha256:907cfcbc3f625b1691d0f732c7c18ef6670d74ecfe474f8446729f3fc24a63e8
+    platform: linux/amd64
+    network_mode: host
+    restart: "no"
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun:/dev/net/tun]
+    security_opt: [no-new-privileges:true]
+    environment:
+      ZT_PROBE_PORT: "${ZT_PROBE_PORT:-29993}"
+      ZT_PROBE_NETWORK: "${ZT_PROBE_NETWORK:-}"
+    volumes:
+      - probe-state:/var/lib/zerotier-one
+      - ./entrypoint.sh:/opt/zt-probe-entrypoint.sh:ro
+    entrypoint: ["/bin/sh", "/opt/zt-probe-entrypoint.sh"]
+volumes:
+  probe-state:
