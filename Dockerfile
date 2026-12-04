@@ -6,7 +6,7 @@ WORKDIR /src
 RUN git init -q && git remote add origin https://github.com/zerotier/ZeroTierOne.git \
  && git fetch --depth 1 origin "$ZT_REV" && git checkout --detach FETCH_HEAD \
  && test "$(git rev-parse HEAD)" = "$ZT_REV"
-RUN cd rustybits && cargo fetch --locked --target x86_64-unknown-linux-musl
+RUN cd rustybits && cargo fetch --locked
 RUN CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS="$JOBS" make -j"$JOBS" -f make-linux.mk \
  && git diff --exit-code -- rustybits/Cargo.lock \
  && test "$(./zerotier-one -v)" = 1.16.2
