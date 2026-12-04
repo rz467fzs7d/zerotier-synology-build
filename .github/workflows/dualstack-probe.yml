@@ -1,0 +1,53 @@
+name: Build isolated dual-stack probe
+on:
+  push:
+    branches: ['lab/dualstack-probe']
+    paths:
+      - 'experiments/dualstack-probe/**'
+      - '.github/workflows/dualstack-probe.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      IMAGE: homelab/zerotier-dualstack-probe:1.16.2
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Package verified binary with isolated probe entrypoint
+        run: docker build --platform linux/amd64 --tag "$IMAGE" experiments/dualstack-probe
+      - name: Check port and identity isolation without network access
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f zt-probe-a zt-probe-b >/dev/null 2>&1 || true' EXIT
+          for i in a b; do
+            port=29993; if [ "$i" = b ]; then port=29994; fi
+            docker run -d --name "zt-probe-$i" --network none --read-only --tmpfs /var/lib/zerotier-one               --cap-drop ALL -e ZT_PROBE_PORT="$port" "$IMAGE"
+            for n in $(seq 1 12); do
+              if docker exec "zt-probe-$i" zerotier-cli "-p$port" info 2>/dev/null | grep -q ' 1.16.2 '; then break; fi
+              sleep 1
+            done
+            docker exec "zt-probe-$i" zerotier-cli "-p$port" -j listnetworks | jq -e 'length == 0'
+            docker exec "zt-probe-$i" zerotier-cli "-p$port" info | awk '/200 info/ {print $3}' > "$i.id"
+            grep -Eq '^[[:xdigit:]]{10}$' "$i.id"
+          done
+          test "$(cat a.id)" != "$(cat b.id)"
+      - name: Export probe image and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir artifacts
+          docker save "$IMAGE" | gzip -1 > artifacts/zerotier-dualstack-probe-1.16.2-amd64.tar.gz
+          cd artifacts
+          sha256sum zerotier-dualstack-probe-1.16.2-amd64.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: zerotier-dualstack-probe-1.16.2-amd64
+          path: artifacts/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
